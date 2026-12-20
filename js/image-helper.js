@@ -45,19 +45,32 @@
     }));
     if(token!==lookupToken||!panel.isConnected)return;
     const candidates=results.flatMap(r=>r.matches.map(m=>({...m,query:r.title})));
-    candidates.sort((a,b)=>Number(b.exact)-Number(a.exact)||b.similarity-a.similarity);
+    const exact=candidates.filter(m=>m.exact===true);
+    candidates.sort((a,b)=>b.similarity-a.similarity);
     const best=candidates[0];
     const errors=results.filter(r=>r.error);
-    if(best?.exact){
-      put("result","✓ "+best.title);$(" [data-field='result']".trim()).className="ap-result ap-good";
-      put("detail","Poster identik · ID "+best.id);
-    }else if(best&&best.similarity>=65){
-      put("result",best.title);$('[data-field="result"]').className="ap-result ap-warn";
-      put("detail","Kandidat terdekat · "+best.similarity+"% · belum terverifikasi");
+    const result=$('[data-field="result"]');
+    if(exact.length===1){
+      const match=exact[0];
+      put("result","✓ "+match.title);
+      result.className="ap-result ap-good";
+      put("detail","Poster identik · ID "+match.id+" · "+results.length+" pencarian");
+    }else if(exact.length>1){
+      put("result","Ada beberapa poster identik");
+      result.className="ap-result ap-warn";
+      put("detail",exact.map(m=>m.title+" (ID "+m.id+")").join(" · "));
+    }else if(errors.length===results.length){
+      put("result","Proxy tidak terjangkau");
+      result.className="ap-result ap-error";
+      put("detail",errors[0]?.error||"Periksa proxy Termux");
+    }else if(best){
+      put("result","Belum ada kecocokan persis");
+      result.className="ap-result ap-warn";
+      put("detail","Petunjuk visual saja: "+best.title+" · "+best.similarity+"% · jangan dianggap jawaban");
     }else{
-      put("result",errors.length===results.length?"Proxy tidak terjangkau":"Belum ada kecocokan");
-      $('[data-field="result"]').className="ap-result ap-warn";
-      put("detail",errors.length===results.length?(errors[0]?.error||"Periksa proxy Termux"):"Hasil terbaik di bawah ambang kemiripan");
+      put("result","Poster tidak ditemukan");
+      result.className="ap-result ap-warn";
+      put("detail","XYZ API tidak mengembalikan poster yang bisa dibandingkan");
     }
   }
   function render(){
