@@ -24,3 +24,9 @@ Since this is a static site with vanilla JavaScript, no build tools or package m
 
 ## License
 MIT License. Feel free to use or modify this utility for your own text processing needs.
+
+## AniPeek Observer
+
+A read-only browser helper for the AniPeek game. It displays the current poster URL, visible answer titles, progress, score, and timer. It detects question changes and supports pause/resume. It does not select or submit answers.
+
+- Source: `js/image-helper.js`
