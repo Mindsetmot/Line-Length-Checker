@@ -19,7 +19,7 @@
   document.body.append(stop);
 
   let active = true, paused = false, busy = false, pendingSubmit = false;
-  let lastQuestion = "", replayTriggered = false, timer = 0;
+  let lastQuestion = "", timer = 0;
 
   function renderToggle() {
     stop.innerHTML = paused ? playIcon : pauseIcon;
@@ -133,20 +133,6 @@
 
   async function tick() {
     if (!active || paused || busy) return;
-
-    const replay = document.querySelector("#anisort-play-again");
-    if (visible(replay)) {
-      if (!replayTriggered) {
-        replayTriggered = true;
-        replay.click();
-        lastQuestion = "";
-      }
-      return;
-    }
-    if (replayTriggered) {
-      replayTriggered = false;
-      lastQuestion = "";
-    }
 
     if (pendingSubmit) {
       const submit = document.querySelector("#anisort-submit");
