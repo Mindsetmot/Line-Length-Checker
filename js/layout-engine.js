@@ -113,10 +113,11 @@
     if (matches.size > 1) {
       console.warn("[AniSort Solver] Kandidat judul lebih dari satu, dibiarkan untuk pilihan manual:",
         [...matches.values()].map(match => match.title));
-      return;
+      return false;
     }
     const match = [...matches.values()][0];
     clickTitle(match.order, parts);
+    return true;
   }
 
   async function tick() {
@@ -140,17 +141,24 @@
     const current = signature();
     if (current === lastQuestion) return;
 
-    lastQuestion = current;
     busy = true;
     try {
-      if (imageMode()) clickTiles();
-      else await solveTitle();
+      const solved = imageMode() ? (clickTiles(), true) : await solveTitle();
+      if (!solved) {
+        lastQuestion = current;
+        return;
+      }
+
+      lastQuestion = current;
       await delay(180);
-      if (visible(document.querySelector("#anisort-submit"))) {
-        console.info("[AniSort Solver] Susunan selesai. Tekan Jawab secara manual.");
+
+      const submit = document.querySelector("#anisort-submit");
+      if (visible(submit) && !submit.disabled) {
+        submit.click();
       }
     } catch (error) {
-      console.warn("[AniSort Solver]", error);
+      lastQuestion = "";
+      console.warn("[AniSort Solver] Gagal memproses soal:", error);
     } finally {
       busy = false;
     }
