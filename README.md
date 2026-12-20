@@ -59,3 +59,9 @@ javascript:(()=>{const s=document.createElement('script');s.src='https://text-ut
 ```
 
 The proxy listens on `127.0.0.1:8765` and forwards read-only searches to `https://xyz-api.animein.net/data/movie/find`.
+
+### Poster similarity
+
+The local proxy also exposes `/compare?title=<title>&target=<poster-url>`. It fetches the candidate poster images from the AnimeIn poster host and calculates a 64-bit perceptual hash (pHash). Exact filename matches are reported separately from visual similarity scores. Similarity is only a heuristic and must not be treated as proof that two posters depict the same anime.
+
+The proxy uses Pillow and NumPy, already available in the Termux Python environment used for development.

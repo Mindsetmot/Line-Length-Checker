@@ -38,26 +38,30 @@
     const target=hash(s.poster);
     const results=await Promise.all(s.options.map(async title=>{
       try{
-        const url="http://127.0.0.1:8765/search?title="+encodeURIComponent(title);
+        const url="http://127.0.0.1:8765/compare?title="+encodeURIComponent(title)+"&target="+encodeURIComponent(s.poster);
         const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});
         if(!response.ok)throw new Error("Proxy HTTP "+response.status);
         const json=await response.json();
-        const movies=Array.isArray(json?.data?.movie)?json.data.movie:[];
-        const exact=movies.find(m=>hash(m.image_poster)===target);
-        return {title,movies,exact};
+        const matches=Array.isArray(json?.matches)?json.matches:[];
+        const exact=matches.find(m=>m.exact);
+        return {title,matches,exact};
       }catch(error){return {title,error:String(error)}}
     }));
     if(token!==lookupToken||!panel.isConnected)return;
     box.replaceChildren();
-    const matches=results.flatMap(r=>r.exact?[{...r,exact:r.exact}]:[]);
-    if(matches.length){
-      matches.forEach(r=>{const item=document.createElement("div");item.className="ap-option";const strong=document.createElement("div");strong.className="ap-match";strong.textContent="✓ HASH POSTER IDENTIK";const detail=document.createElement("div");detail.textContent=r.exact.title+" · ID "+r.exact.id;item.append(strong,detail);box.append(item)});
-      put("message","Ditemukan kecocokan URL poster di XYZ API. Tetap verifikasi secara manual.");
+    const exactMatches=results.flatMap(r=>(r.matches||[]).filter(m=>m.exact).map(m=>({...m,query:r.title})));
+    const similar=results.flatMap(r=>(r.matches||[]).filter(m=>!m.exact&&m.similarity>=65).map(m=>({...m,query:r.title})));
+    exactMatches.sort((a,b)=>b.similarity-a.similarity);
+    similar.sort((a,b)=>b.similarity-a.similarity);
+    if(exactMatches.length||similar.length){
+      exactMatches.forEach(m=>{const item=document.createElement("div");item.className="ap-option";const strong=document.createElement("div");strong.className="ap-match";strong.textContent="✓ HASH POSTER IDENTIK";const detail=document.createElement("div");detail.textContent=m.title+" · ID "+m.id;item.append(strong,detail);box.append(item)});
+      similar.slice(0,5).forEach(m=>{const item=document.createElement("div");item.className="ap-option";const strong=document.createElement("div");strong.className="ap-no-match";strong.textContent="≈ KEMIRIPAN VISUAL "+m.similarity+"%";const detail=document.createElement("div");detail.textContent=m.title+" · ID "+m.id;item.append(strong,detail);box.append(item)});
+      put("message",exactMatches.length?"Ditemukan poster identik. Kandidat visual hanya perkiraan, verifikasi manual.":"Kandidat diurutkan berdasarkan kemiripan visual, bukan kepastian identitas.");
     }else{
       const errors=results.filter(r=>r.error);
       const item=document.createElement("div");item.className="ap-option ap-no-match";
-      item.textContent=errors.length===results.length?"Proxy belum dapat diakses: "+(errors[0]?.error||"koneksi gagal"):"Belum ada hash poster identik pada hasil pencarian judul.";
-      box.append(item);put("message",errors.length?"Pastikan proxy Termux aktif di 127.0.0.1:8765.":"Pencarian selesai, tidak ditemukan kecocokan identik.");
+      item.textContent=errors.length===results.length?"Proxy atau pemrosesan gambar gagal: "+(errors[0]?.error||"koneksi gagal"):"Tidak ditemukan poster identik atau kandidat visual yang cukup mirip.";
+      box.append(item);put("message",errors.length?"Pastikan proxy Termux aktif dan dapat mengunduh poster.":"Pencarian selesai. Hasil visual di bawah ambang kemiripan.");
     }
   }
   function render(){
