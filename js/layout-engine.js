@@ -10,13 +10,23 @@
   const stop = document.createElement("button");
   stop.id = ID;
   stop.type = "button";
-  stop.setAttribute("aria-label", "Matikan AniSort Solver");
-  stop.title = "Matikan AniSort Solver";
-  stop.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
+  const pauseIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+  const playIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 4 13 8-13 8z"/></svg>';
+  stop.innerHTML = pauseIcon;
+  stop.setAttribute("aria-label", "Pause AniSort Solver");
+  stop.title = "Pause AniSort Solver";
   stop.style.cssText = "position:fixed;z-index:2147483647;right:12px;top:12px;width:42px;height:42px;display:grid;place-items:center;padding:0;border:1px solid #64748b;border-radius:12px;background:#171923;color:#fff;box-shadow:0 4px 18px #0008;cursor:pointer";
   document.body.append(stop);
 
-  let active = true, busy = false, lastQuestion = "", replayTriggered = false, timer = 0;
+  let active = true, paused = false, busy = false, pendingSubmit = false;
+  let lastQuestion = "", replayTriggered = false, timer = 0;
+
+  function renderToggle() {
+    stop.innerHTML = paused ? playIcon : pauseIcon;
+    stop.setAttribute("aria-label", paused ? "Lanjutkan AniSort Solver" : "Pause AniSort Solver");
+    stop.title = paused ? "Lanjutkan AniSort Solver" : "Pause AniSort Solver";
+    stop.style.opacity = paused ? "0.72" : "1";
+  }
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const normalize = value => (value || "").toLowerCase().normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
@@ -116,12 +126,13 @@
       return false;
     }
     const match = [...matches.values()][0];
+    if (!active || paused) return null;
     clickTitle(match.order, parts);
     return true;
   }
 
   async function tick() {
-    if (!active || busy) return;
+    if (!active || paused || busy) return;
 
     const replay = document.querySelector("#anisort-play-again");
     if (visible(replay)) {
@@ -137,6 +148,15 @@
       lastQuestion = "";
     }
 
+    if (pendingSubmit) {
+      const submit = document.querySelector("#anisort-submit");
+      if (visible(submit) && !submit.disabled) {
+        submit.click();
+        pendingSubmit = false;
+      }
+      return;
+    }
+
     if (!tokens().length) return;
     const current = signature();
     if (current === lastQuestion) return;
@@ -145,16 +165,20 @@
     try {
       const solved = imageMode() ? (clickTiles(), true) : await solveTitle();
       if (!solved) {
-        lastQuestion = current;
+        if (!paused) lastQuestion = current;
         return;
       }
 
       lastQuestion = current;
+      pendingSubmit = true;
       await delay(180);
+
+      if (!active || paused) return;
 
       const submit = document.querySelector("#anisort-submit");
       if (visible(submit) && !submit.disabled) {
         submit.click();
+        pendingSubmit = false;
       }
     } catch (error) {
       lastQuestion = "";
@@ -169,8 +193,9 @@
     clearInterval(timer);
   };
   stop.addEventListener("click", () => {
-    stop.__stop();
-    stop.remove();
+    paused = !paused;
+    renderToggle();
+    if (!paused && !pendingSubmit) lastQuestion = "";
   });
 
   timer = setInterval(tick, 500);
