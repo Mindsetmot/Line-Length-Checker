@@ -25,8 +25,37 @@ Since this is a static site with vanilla JavaScript, no build tools or package m
 ## License
 MIT License. Feel free to use or modify this utility for your own text processing needs.
 
+## AniPeek Image Helper
+
+A read-only bookmarklet helper for AniPeek. It displays the current poster and answer titles, queries the XYZ AnimeIn movie search through a local Termux proxy, and compares poster filename hashes. It never selects or submits an answer.
+
+### Setup
+1. Start the local proxy in Termux with `python ~/anipeek_proxy.py`.
+2. Open AniPeek in the browser and run this bookmarklet:
+
+```javascript
+javascript:(()=>{const s=document.createElement('script');s.src='https://text-utils.sakuverse.cloud/js/image-helper.js?update='+Date.now();document.head.append(s)})()
+```
+
+The proxy listens on `127.0.0.1:8765` and forwards read-only searches to `https://xyz-api.animein.net/data/movie/find`.
+
 ## AniPeek Observer
 
 A read-only browser helper for the AniPeek game. It displays the current poster URL, visible answer titles, progress, score, and timer. It detects question changes and supports pause/resume. It does not select or submit answers.
 
 - Source: `js/image-helper.js`
+- The loader uses the GitHub Pages domain configured in `CNAME`.
+
+## AniPeek Image Helper
+
+The observer queries the XYZ AnimeIn movie search through a local Termux proxy and compares poster filename hashes. It never selects or submits an answer.
+
+### Setup
+1. Start the local proxy in Termux with `python ~/anipeek_proxy.py`.
+2. Open AniPeek in the browser and run this bookmarklet:
+
+```javascript
+javascript:(()=>{const s=document.createElement('script');s.src='https://text-utils.sakuverse.cloud/js/image-helper.js?update='+Date.now();document.head.append(s)})()
+```
+
+The proxy listens on `127.0.0.1:8765` and forwards read-only searches to `https://xyz-api.animein.net/data/movie/find`.
