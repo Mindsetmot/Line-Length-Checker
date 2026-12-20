@@ -1,1 +1,170 @@
-(()=>{const ID="__aniSortSolver";let panel=document.getElementById(ID);if(panel){panel.querySelector("#as-refresh").click();return}panel=document.createElement("div");panel.id=ID;panel.style="position:fixed;z-index:999999;top:12px;right:12px;width:min(360px,92vw);max-height:80vh;overflow:auto;background:#171923;color:#fff;padding:14px;border:1px solid #64748b;border-radius:14px;font:13px sans-serif;box-shadow:0 8px 30px #0009";panel.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">AniSort Solver <span style="color:#fb805c">v0.7</span></b><button id="as-close">×</button></div><div id="as-status" style="margin:12px 0;padding:10px;background:#252a38;border-radius:8px">Menunggu soal...</div><div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px"><label><input type="checkbox" id="as-auto" checked> Auto Click</label><label><input type="checkbox" id="as-watch" checked> Auto Refresh</label></div><div id="as-results"></div><button id="as-refresh" style="width:100%;padding:10px;margin-top:12px;background:#f15b35;color:white;border:0;border-radius:8px;font-weight:bold">↻ Refresh Soal</button>`;document.body.append(panel);const $=s=>panel.querySelector(s),status=$("#as-status"),out=$("#as-results"),refresh=$("#as-refresh"),auto=$("#as-auto"),watch=$("#as-watch");let timer=null;$("#as-close").onclick=()=>{clearInterval(timer);panel.remove()};const norm=s=>(s||"").toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");let generation=0,busy=false,lastSig="";function tokens(){return [...document.querySelectorAll("#anisort-tokens .anisort-token")]}function isImage(){return !!document.querySelector(".anisort-stage")?.classList.contains("image-mode")}function sig(){const e=tokens();return (isImage()?"image":"title")+"|"+e.map(x=>{const s=x.querySelector(".anisort-strip");return s?s.style.backgroundPosition+"|"+s.style.backgroundImage:x.textContent.trim()}).join(";")}function solve(s,t){if(!s||t.some(x=>!x.n))return null;const memo=new Set();function go(pos,mask,path){if(pos===s.length)return mask===(1<<t.length)-1?path:null;const k=pos+":"+mask;if(memo.has(k))return null;memo.add(k);for(let i=0;i<t.length;i++){if(mask&(1<<i))continue;const n=t[i].n;if(s.startsWith(n,pos)){const r=go(pos+n.length,mask|(1<<i),[...path,i]);if(r)return r}}return null}return go(0,0,[])}function clickTitle(order,t){for(const i of order){const raw=t[i].raw;const el=tokens().find(x=>x.textContent.trim()===raw);if(!el)throw Error("Token tidak ditemukan: "+raw);el.click()}}function clickTiles(){const positions=tokens().map(el=>{const s=el.querySelector(".anisort-strip");return s?parseFloat(s.style.backgroundPosition):NaN}).sort((a,b)=>a-b);if(positions.some(Number.isNaN))throw Error("Data posisi tile tidak terbaca");for(const p of positions){const el=tokens().find(x=>{const s=x.querySelector(".anisort-strip");return s&&Math.abs(parseFloat(s.style.backgroundPosition)-p)<0.01});if(!el)throw Error("Tile tidak ditemukan");el.click()}}async function run(){if(busy)return;const gen=++generation;busy=true;lastSig=sig();const els=tokens();out.replaceChildren();refresh.disabled=true;refresh.textContent="Memproses...";try{if(!els.length)throw Error("Token belum tersedia");if(isImage()){status.textContent="Mode Tile | "+els.length+" potongan terdeteksi.";const b=document.createElement("button");b.textContent="Susun Tile ✓";b.style="width:100%;padding:10px;background:#303747;color:white;border:0;border-radius:7px;margin:5px 0";b.onclick=()=>{try{clickTiles();lastSig=sig();status.textContent="Tile sudah disusun. Periksa lalu tekan Jawab."}catch(e){status.textContent="Gagal: "+e.message}};out.append(b);if(auto.checked){clickTiles();lastSig=sig();status.textContent="Tile otomatis disusun. Periksa lalu tekan Jawab."}return}const t=els.map((el,i)=>({i,raw:el.textContent.trim(),n:norm(el.textContent)}));status.textContent="Mode Judul | "+t.map(x=>x.raw).join(" / ")+" | Mencari...";const terms=[...new Set(t.filter(x=>x.n.length>=2).map(x=>x.raw))];if(!terms.length)throw Error("Token terlalu pendek untuk pencarian");const groups=await Promise.all(terms.map(async q=>{const p=new URLSearchParams({draw:"1",start:"0",length:"100","search[value]":q,"search[regex]":"false"});const r=await fetch("/server/upload/datatable?"+p,{credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}});if(!r.ok)throw Error("HTTP "+r.status);const j=await r.json();return j.data||[]}));if(gen!==generation)return;const map=new Map();groups.flat().forEach(x=>map.set(String(x.id??x.title),x));const found=[];for(const item of map.values()){for(const v of [item.title,...String(item.synonyms||"").split(",")]){const order=solve(norm(v),t);if(order){found.push({item,order});break}}}status.textContent="Mode Judul | "+found.length+" kandidat cocok.";if(!found.length){out.textContent="Tidak ditemukan kecocokan penuh.";return}found.slice(0,20).forEach(({item,order})=>{const b=document.createElement("button");b.textContent=item.title+" ✓";b.style="display:block;width:100%;text-align:left;margin:6px 0;padding:10px;background:#303747;color:white;border:0;border-radius:7px";b.onclick=()=>{if(gen!==generation)return;try{if(auto.checked)clickTitle(order,t);status.textContent=auto.checked?"Token disusun: "+item.title+". Periksa lalu tekan Jawab.":"Kandidat: "+item.title+" | Aktifkan Auto Click untuk menyusun.";lastSig=sig()}catch(e){status.textContent="Gagal: "+e.message}};out.append(b)});if(auto.checked&&found.length===1){clickTitle(found[0].order,t);lastSig=sig();status.textContent="Kandidat tunggal disusun: "+found[0].item.title+". Periksa lalu tekan Jawab."}}catch(e){if(gen===generation)status.textContent="Pencarian gagal: "+e.message}finally{if(gen===generation){busy=false;refresh.disabled=false;refresh.textContent="↻ Refresh Soal"}}}refresh.onclick=run;watch.onchange=()=>{lastSig=sig();status.textContent=watch.checked?"Auto Refresh aktif. Menunggu soal baru.":"Auto Refresh dimatikan."};timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);return}if(!watch.checked||busy)return;const s=sig();if(s!==lastSig&&tokens().length){lastSig=s;run()}},700);run()})();
+(()=>{
+  const ID = "__aniSortSolver";
+  const existing = document.getElementById(ID);
+  if (existing) {
+    existing.__stop?.();
+    existing.remove();
+    return;
+  }
+
+  const stop = document.createElement("button");
+  stop.id = ID;
+  stop.type = "button";
+  stop.setAttribute("aria-label", "Matikan AniSort Solver");
+  stop.title = "Matikan AniSort Solver";
+  stop.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
+  stop.style.cssText = "position:fixed;z-index:2147483647;right:12px;top:12px;width:42px;height:42px;display:grid;place-items:center;padding:0;border:1px solid #64748b;border-radius:12px;background:#171923;color:#fff;box-shadow:0 4px 18px #0008;cursor:pointer";
+  document.body.append(stop);
+
+  let active = true, busy = false, lastQuestion = "", replayTriggered = false, timer = 0;
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const normalize = value => (value || "").toLowerCase().normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const tokens = () => [...document.querySelectorAll("#anisort-tokens .anisort-token")];
+  const visible = el => !!el && el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility !== "hidden" && !el.disabled;
+  const imageMode = () => !!document.querySelector(".anisort-stage")?.classList.contains("image-mode");
+
+  function signature() {
+    return (imageMode() ? "I|" : "T|") + tokens().map(el => {
+      const strip = el.querySelector(".anisort-strip");
+      return strip ? strip.style.backgroundPosition + "|" + strip.style.backgroundImage : el.textContent.trim();
+    }).join(";");
+  }
+
+  function solve(target, parts) {
+    if (!target || parts.some(part => !part.n)) return null;
+    const memo = new Set();
+    function visit(pos, mask, path) {
+      if (pos === target.length) return mask === (1 << parts.length) - 1 ? path : null;
+      const key = pos + ":" + mask;
+      if (memo.has(key)) return null;
+      memo.add(key);
+      for (let i = 0; i < parts.length; i++) {
+        if (mask & (1 << i)) continue;
+        const value = parts[i].n;
+        if (target.startsWith(value, pos)) {
+          const result = visit(pos + value.length, mask | (1 << i), [...path, i]);
+          if (result) return result;
+        }
+      }
+      return null;
+    }
+    return visit(0, 0, []);
+  }
+
+  function clickTitle(order, parts) {
+    for (const index of order) {
+      const button = tokens().find(el => el.textContent.trim() === parts[index].raw);
+      if (!button) throw Error("Token judul tidak ditemukan saat penyusunan.");
+      button.click();
+    }
+  }
+
+  function clickTiles() {
+    const positions = tokens().map(el => parseFloat(el.querySelector(".anisort-strip")?.style.backgroundPosition))
+      .sort((a, b) => a - b);
+    if (!positions.length || positions.some(Number.isNaN)) throw Error("Indeks tile tidak terbaca.");
+    for (const position of positions) {
+      const button = tokens().find(el => {
+        const strip = el.querySelector(".anisort-strip");
+        return strip && Math.abs(parseFloat(strip.style.backgroundPosition) - position) < 0.01;
+      });
+      if (!button) throw Error("Tile tidak ditemukan saat penyusunan.");
+      button.click();
+    }
+  }
+
+  async function solveTitle() {
+    const parts = tokens().map(el => ({ raw: el.textContent.trim(), n: normalize(el.textContent) }));
+    const terms = [...new Set(parts.filter(part => part.n.length >= 2).map(part => part.raw))];
+    if (!terms.length) throw Error("Token judul terlalu pendek.");
+
+    const groups = await Promise.all(terms.map(async query => {
+      const params = new URLSearchParams({
+        draw: "1", start: "0", length: "100",
+        "search[value]": query, "search[regex]": "false"
+      });
+      const response = await fetch("/server/upload/datatable?" + params, {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" }
+      });
+      if (!response.ok) throw Error("Pencarian judul HTTP " + response.status);
+      const json = await response.json();
+      return json.data || [];
+    }));
+
+    const records = new Map();
+    groups.flat().forEach(item => records.set(String(item.id ?? item.title), item));
+    const matches = new Map();
+
+    for (const item of records.values()) {
+      const variants = [item.title, ...String(item.synonyms || "").split(",")];
+      for (const variant of variants) {
+        const order = solve(normalize(variant), parts);
+        if (order) {
+          matches.set(String(item.id ?? item.title), { title: item.title, order });
+          break;
+        }
+      }
+    }
+
+    if (matches.size === 0) throw Error("Kandidat judul tidak ditemukan.");
+    if (matches.size > 1) {
+      console.warn("[AniSort Solver] Kandidat judul lebih dari satu, dibiarkan untuk pilihan manual:",
+        [...matches.values()].map(match => match.title));
+      return;
+    }
+    const match = [...matches.values()][0];
+    clickTitle(match.order, parts);
+  }
+
+  async function tick() {
+    if (!active || busy) return;
+
+    const replay = document.querySelector("#anisort-play-again");
+    if (visible(replay)) {
+      if (!replayTriggered) {
+        replayTriggered = true;
+        replay.click();
+        lastQuestion = "";
+      }
+      return;
+    }
+    if (replayTriggered) {
+      replayTriggered = false;
+      lastQuestion = "";
+    }
+
+    if (!tokens().length) return;
+    const current = signature();
+    if (current === lastQuestion) return;
+
+    lastQuestion = current;
+    busy = true;
+    try {
+      if (imageMode()) clickTiles();
+      else await solveTitle();
+      await delay(180);
+      if (visible(document.querySelector("#anisort-submit"))) {
+        console.info("[AniSort Solver] Susunan selesai. Tekan Jawab secara manual.");
+      }
+    } catch (error) {
+      console.warn("[AniSort Solver]", error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  stop.__stop = () => {
+    active = false;
+    clearInterval(timer);
+  };
+  stop.addEventListener("click", () => {
+    stop.__stop();
+    stop.remove();
+  });
+
+  timer = setInterval(tick, 500);
+  tick();
+})();
